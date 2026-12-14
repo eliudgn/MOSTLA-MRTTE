@@ -15,6 +15,9 @@ public class XRMetalInteractable : MonoBehaviour
     Renderer metalRenderer;
 
     Material materialBeforeHover;
+
+    /// <summary>Material real del metal mientras está resaltado por hover (null si no hay hover).</summary>
+    public Material MaterialBeforeHover => appliedHoverMaterial != null ? materialBeforeHover : null;
     Material appliedHoverMaterial;
     int hoverCount;
 
@@ -114,7 +117,7 @@ public class XRMetalInteractable : MonoBehaviour
         clicked = true;
         Invoke(nameof(ResetClick), 0.2f);
 
-        HandleMetalClick();
+        HandleMetalClick(args);
     }
 
     void ResetClick()
@@ -122,87 +125,31 @@ public class XRMetalInteractable : MonoBehaviour
         clicked = false;
     }
 
-    void HandleMetalClick()
+    void HandleMetalClick(SelectEnterEventArgs args)
     {
-        // ---------- LED / RESISTENCIA EN CREACIÓN (iniciada con el ratón/teclado) ----------
-        if (Item.justCreated != null)
-        {
-            FinishOrCancelItem(Item.justCreated);
-            return;
-        }
+        bool wasCreating = CircuitActions.IsCreating;
 
-        // ---------------- PRIMER METAL ----------------
-        if (Wire.justCreated == null)
-        {
-            new Wire(gameObject);
-            return;
-        }
+        // Toda la lógica (cable / LED / resistencia, terminar, cancelar, seleccionar) está en
+        // CircuitActions, compartida con el ratón, el panel y la red.
+        CircuitActions.OnMetalClicked(gameObject);
 
-        // ---------- MISMO METAL OTRA VEZ: cancelar el cable ----------
-        var wire = Wire.justCreated;
-        if (wire.startObject == gameObject)
-        {
-            CancelWireInCreation();
-            return;
-        }
-
-        // ---------------- SEGUNDO METAL ----------------
-        wire.endObject = gameObject;
-        wire.FinishWireCreation();
-        Wire.justCreated = null;
-
-        if (WireManager.electricityPathView)
-            WireManager.UpdateElectricityParameters();
+        // El extremo libre del cable/item nuevo sigue al interactor que lo empezó
+        // (ray del control derecho, Near-Far de cualquier control o la mano).
+        if (!wasCreating && CircuitActions.IsCreating)
+            XRWireFollow.SetActiveInteractor(args.interactorObject);
     }
 
-    void FinishOrCancelItem(Item item)
-    {
-        if (item.startObject == gameObject)
-        {
-            CancelItemInCreation();
-            return;
-        }
-
-        // Misma secuencia que MouseInteraction al terminar un item.
-        item.endObject = gameObject;
-        item.wire2.endObject = gameObject;
-        item.wire1.FinishWireCreation();
-        item.wire2.FinishWireCreation();
-
-        Item._registry.Add(item);
-        item.UpdateItem();
-
-        Item.justCreated = null;
-        Wire.justCreated = null;
-
-        if (WireManager.electricityPathView)
-            WireManager.UpdateElectricityParameters();
-    }
-
-    /// <summary>Cancela el cable que se está creando (también lo usa el botón B).</summary>
+    /// <summary>Cancela el cable que se está creando (compatibilidad).</summary>
     public static void CancelWireInCreation()
     {
-        if (Wire.justCreated == null)
-            return;
-
-        if (Wire.justCreated.lineObject != null)
-            Destroy(Wire.justCreated.lineObject);
-
-        Wire.justCreated = null;
+        if (Wire.justCreated != null && Item.justCreated == null)
+            CircuitActions.CancelCreation();
     }
 
-    /// <summary>Cancela el LED/resistencia que se está creando.</summary>
+    /// <summary>Cancela el LED/resistencia que se está creando (compatibilidad).</summary>
     public static void CancelItemInCreation()
     {
-        var item = Item.justCreated;
-        if (item == null)
-            return;
-
-        if (item.itemObject != null) Destroy(item.itemObject);
-        if (item.wire1 != null && item.wire1.lineObject != null) Destroy(item.wire1.lineObject);
-        if (item.wire2 != null && item.wire2.lineObject != null) Destroy(item.wire2.lineObject);
-
-        Item.justCreated = null;
-        Wire.justCreated = null;
+        if (Item.justCreated != null)
+            CircuitActions.CancelCreation();
     }
 }

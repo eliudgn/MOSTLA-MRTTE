@@ -14,19 +14,33 @@ public class GameModeArqui : MonoBehaviour, IGameMode
     Vector3[] startPos;
     Quaternion[] startRot;
 
+    void Awake()
+    {
+        // Antes esto se hacía en Start DESPUÉS de ocultar el modelo, y GetComponentsInChildren
+        // ignora objetos inactivos: la lista quedaba vacía y el reset no hacía nada. Además
+        // ShowGameMode puede llamarse (al conectarse la red) antes de Start -> NullReference.
+        CachePieces();
+    }
+
     private void Start()
     {
         HideGameMode();
+    }
 
-        bodies = modelToView.GetComponentsInChildren<Rigidbody>();
+    void CachePieces()
+    {
+        if (bodies != null || modelToView == null) return;
+
+        bodies = modelToView.GetComponentsInChildren<Rigidbody>(true);
 
         startPos = new Vector3[bodies.Length];
         startRot = new Quaternion[bodies.Length];
 
+        // Poses LOCALES: si la mesa del MRTT se mueve, el reset sigue siendo correcto.
         for (int i = 0; i < bodies.Length; i++)
         {
-            startPos[i] = bodies[i].transform.position;
-            startRot[i] = bodies[i].transform.rotation;
+            startPos[i] = bodies[i].transform.localPosition;
+            startRot[i] = bodies[i].transform.localRotation;
         }
     }
 
@@ -52,16 +66,24 @@ public class GameModeArqui : MonoBehaviour, IGameMode
 
     void ResetAllPieces()
     {
+        CachePieces();
+        if (bodies == null) return;
+
         for (int i = 0; i < bodies.Length; i++)
         {
             Rigidbody rb = bodies[i];
+            if (rb == null) continue;
 
-            rb.linearVelocity = Vector3.zero;
-            rb.angularVelocity = Vector3.zero;
+            if (!rb.isKinematic)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
 
-            // 🔥 pequeño offset para evitar atravesar la mesa
-            rb.transform.position = startPos[i] + Vector3.up * 0.002f;
-            rb.transform.rotation = startRot[i];
+            // pequeño offset para evitar atravesar la mesa
+            rb.transform.localPosition = startPos[i];
+            rb.transform.localRotation = startRot[i];
+            rb.transform.position += Vector3.up * 0.002f;
 
             rb.Sleep();
         }
@@ -71,11 +93,11 @@ public class GameModeArqui : MonoBehaviour, IGameMode
     void Update()
     {
         // Solo checa si el modo está activo
-        if (!modelToView.activeSelf) return;
+        if (modelToView == null || !modelToView.activeSelf || bodies == null) return;
 
         foreach (var rb in bodies)
         {
-            if (rb.transform.position.y < -1f)
+            if (rb != null && rb.transform.position.y < -1f)
             {
                 ResetAllPieces();
                 break;

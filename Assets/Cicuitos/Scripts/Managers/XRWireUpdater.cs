@@ -7,6 +7,7 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 /// Al soltarlo, re-hornea los MeshCollider de los cables para que el ray los siga detectando
 /// en su nueva posición (antes se quedaban en la posición vieja).
 /// </summary>
+[DefaultExecutionOrder(110)] // después de XRTabletopLock (100), que corrige la pose del agarre
 public class XRWireUpdater : MonoBehaviour
 {
     private XRGrabInteractable grab;
@@ -24,7 +25,7 @@ public class XRWireUpdater : MonoBehaviour
             grab.selectExited.RemoveListener(OnReleased);
     }
 
-    void Update()
+    void LateUpdate()
     {
         if (grab != null && grab.isSelected)
         {

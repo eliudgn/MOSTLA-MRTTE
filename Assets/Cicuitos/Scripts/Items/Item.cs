@@ -5,15 +5,27 @@ public class Item
 {
     public GameObject itemObject;
     public string type;
+    public string color = "red";
     public static Item justCreated = null;
     public static bool moveItemUpDown = false;
 
-    private float currentYPosition;
-    private readonly float defaultYValue;
-    public static float minItemY;
-    public static float maxItemY;
+    // ---------------- ALTURA (UNIDADES DE CIRCUITO, POR INSTANCIA) ----------------
+    // Antes eran alturas absolutas de mundo y min/max eran static, así que crear un LED cambiaba
+    // los límites de TODAS las resistencias (y viceversa): por eso salían a distintas alturas.
+    // Ahora cada item guarda su altura sobre el extremo más alto de sus patas.
+    public float heightAboveBoard;
+    public float minHeight;
+    public float maxHeight;
+
+    public static readonly string[] LedColors = { "red", "green", "yellow", "blue" };
+
+    // Tamaños en unidades de circuito (los mismos que se veían en el proyecto, ya sin depender del mundo).
+    public static Vector3 ledScale = new Vector3(0.55f, 0.8f, 0.35f);
+    public static Vector3 resistorScale = new Vector3(1.2f, 0.225f, 0.225f);
+    public static float legThickness = 0.05f;
 
     public Material wireColor;
+    /// <summary>Grosor de las patas en unidades de circuito.</summary>
     public float wireThickness;
     public Wire wire1;
     public Wire wire2;
@@ -30,10 +42,14 @@ public class Item
 
     public static List<Item> _registry = new List<Item>();
 
-    public Item(GameObject collideObject, string _type, string color="red")
+    /// <summary>Id único (también por red). Se usa en el nombre del objeto.</summary>
+    public string id;
+
+    public Item(GameObject collideObject, string _type, string _color = "red", string _id = null)
     {
         startObject = collideObject;
         type = _type;
+        id = string.IsNullOrEmpty(_id) ? Wire.NewId() : _id;
 
         if (_type == "Battery")
         {
@@ -41,65 +57,46 @@ public class Item
             return;
         }
 
-        Vector3 spawnPosition = startObject.transform.position;
+        Transform root = CircuitSpace.Root;
 
         if (_type == "LED")
         {
-            defaultYValue = .15f;
-            minItemY = .075f;
-            maxItemY = .25f;
-            spawnPosition.y = defaultYValue;
-            itemObject = Object.Instantiate(ResourcesManager.prefabLED, spawnPosition, Quaternion.identity);
-            itemObject.transform.localScale = new Vector3(0.022f, 0.032f, 0.014f);
-            itemMaterial = ResourcesManager.LED_red;
-            itemObject.GetComponent<Properties>().voltageDrop = 1.9;
-            if (color == "green")
-            {
-                itemMaterial = ResourcesManager.LED_green;
-                itemObject.GetComponent<Properties>().voltageDrop = 3;
-            }
-            else if (color == "yellow")
-            {
-                itemMaterial = ResourcesManager.LED_yellow;
-                itemObject.GetComponent<Properties>().voltageDrop = 2.3;
-            }
-            else if (color == "blue")
-            {
-                itemMaterial = ResourcesManager.LED_blue;
-                itemObject.GetComponent<Properties>().voltageDrop = 3.4;
-            }
+            heightAboveBoard = 0.7f;
+            minHeight = 0.3f;
+            maxHeight = 3f;
+            itemObject = Object.Instantiate(ResourcesManager.prefabLED, root);
+            itemObject.transform.localScale = ledScale;
             wireColor = ResourcesManager.grey;
-            wireThickness = 0.005f;
-            itemObject.GetComponent<MeshRenderer>().material = itemMaterial;
+            wireThickness = legThickness;
             itemObject.GetComponent<Properties>().requiredCurrent = 20;
             itemObject.GetComponent<Properties>().minCurrent = 2;
             itemObject.GetComponent<Properties>().maxCurrent = 30;
+            SetLedColor(_color);
         }
         else if (_type == "Resistor")
         {
-            defaultYValue = .1f;
-            minItemY = .07f;
-            maxItemY = .25f;
-            spawnPosition.y = defaultYValue;
-            itemObject = Object.Instantiate(ResourcesManager.prefabResistor, spawnPosition, Quaternion.identity);
-            itemObject.transform.localScale = new Vector3(0.048f, 0.009f, 0.009f);
+            heightAboveBoard = 0.45f;
+            minHeight = 0.2f;
+            maxHeight = 3f;
+            itemObject = Object.Instantiate(ResourcesManager.prefabResistor, root);
+            itemObject.transform.localScale = resistorScale;
             wireColor = ResourcesManager.grey;
-            wireThickness = 0.005f;
+            wireThickness = legThickness;
             itemObject.GetComponent<Properties>().resistance = 0.5;
         }
 
-        currentYPosition = defaultYValue;
+        itemObject.name = $"{_type}_{id}";
+        itemObject.transform.localRotation = Quaternion.identity;
+        itemObject.transform.position = startObject.transform.position;
 
-        itemObject.name = _type;
         XRSetupUtility.MakeXRInteractable(itemObject);
         itemObject.GetComponent<Properties>().item = this;
-        itemObject.transform.SetParent(ComponentsManager.components.transform);
 
         m1obj = itemObject.transform.Find("m0").gameObject;
         m2obj = itemObject.transform.Find("m1").gameObject;
 
-        wire1 = new Wire(startObject, m1obj, .075f, this);
-        wire2 = new Wire(m2obj, null, .075f, this);
+        wire1 = new Wire(startObject, m1obj, -1f, this, id + "a");
+        wire2 = new Wire(m2obj, null, -1f, this, id + "b");
 
         if (_type == "LED")
         {
@@ -115,44 +112,113 @@ public class Item
         wire2.lineRenderer.material = wireColor;
 
         justCreated = this;
+        UpdateItem();
+    }
+
+    /// <summary>Cambia el color (y la caída de tensión) de un LED.</summary>
+    public void SetLedColor(string newColor)
+    {
+        if (type != "LED" || itemObject == null) return;
+
+        var props = itemObject.GetComponent<Properties>();
+        color = string.IsNullOrEmpty(newColor) ? "red" : newColor;
+
+        switch (color)
+        {
+            case "green":
+                itemMaterial = ResourcesManager.LED_green;
+                props.voltageDrop = 3;
+                break;
+            case "yellow":
+                itemMaterial = ResourcesManager.LED_yellow;
+                props.voltageDrop = 2.3;
+                break;
+            case "blue":
+                itemMaterial = ResourcesManager.LED_blue;
+                props.voltageDrop = 3.4;
+                break;
+            default:
+                color = "red";
+                itemMaterial = ResourcesManager.LED_red;
+                props.voltageDrop = 1.9;
+                break;
+        }
+
+        // Si está seleccionado, Selection restaurará este material al deseleccionar.
+        Selection.ReplaceStoredItemMaterial(this, itemMaterial);
+        if (!Selection.IsItemSelected(this))
+            itemObject.GetComponent<MeshRenderer>().material = itemMaterial;
     }
 
     public static void UpdateItemAll(GameObject obj)
     {
         foreach (Item item in Item._registry)
+        {
+            if (item.startObject == null || item.endObject == null) continue;
             if (item.startObject.transform.IsChildOf(obj.transform) || item.endObject.transform.IsChildOf(obj.transform))
+                item.UpdateItem();
+        }
+    }
+
+    /// <summary>Recalcula todos los items (tras sincronizar por red, reubicar la mesa...).</summary>
+    public static void UpdateAll()
+    {
+        foreach (Item item in Item._registry)
+            if (item.itemObject != null && item.startObject != null)
                 item.UpdateItem();
     }
 
     public void UpdateItem()
     {
+        if (itemObject == null || wire1 == null || wire2 == null) return;
+
         UpdateItemPositionAndRotation();
 
         wire1.lineRenderer.SetPosition(wire1.verticesAmount - 1, m1obj.transform.position);
         wire2.lineRenderer.SetPosition(0, m2obj.transform.position);
-        
+        if (endObject != null)
+            wire2.lineRenderer.SetPosition(wire2.verticesAmount - 1, endObject.transform.position);
+
         wire1.UpdatePointsOfWire();
         wire2.UpdatePointsOfWire();
     }
+
+    /// <summary>Extremo final del item en mundo (el metal destino, o el puntero mientras se crea).</summary>
+    Vector3 EndWorldPosition =>
+        endObject != null ? endObject.transform.position : wire2.lineRenderer.GetPosition(wire2.verticesAmount - 1);
 
     public void UpdateItemPositionAndRotation()
     {
-        //position = (A+B)/2
-        Vector3 targetPosition = ((wire2.lineRenderer.GetPosition(wire2.verticesAmount - 1) + startObject.transform.position)) / 2;
-        itemObject.transform.position = new Vector3(targetPosition.x, currentYPosition, targetPosition.z);
-        
-        //rotation = angle between p1 and p2
-        float angle = Functions.GetYRotationBetween2Points(startObject.transform.position, wire2.lineRenderer.GetPosition(wire2.verticesAmount - 1));
-        itemObject.transform.rotation = Quaternion.AngleAxis(-angle, Vector3.up);
+        // Todo en el espacio local de Components: no depende de la altura de la mesa ni de su escala.
+        Vector3 a = CircuitSpace.ToLocal(startObject.transform.position);
+        Vector3 b = CircuitSpace.ToLocal(EndWorldPosition);
+
+        Vector3 middle = (a + b) / 2f;
+        middle.y = Mathf.Max(a.y, b.y) + heightAboveBoard;
+        itemObject.transform.localPosition = itemObject.transform.parent == CircuitSpace.Root
+            ? middle
+            : itemObject.transform.parent.InverseTransformPoint(CircuitSpace.ToWorld(middle));
+
+        //rotation = angle between p1 and p2 (alrededor del "arriba" del circuito)
+        float angle = Functions.GetYRotationBetween2Points(a, b);
+        itemObject.transform.rotation = CircuitSpace.ToWorldRotation(Quaternion.AngleAxis(-angle, Vector3.up));
     }
 
-    public void UpdateYPosition(Vector3 targetPosition)
+    /// <summary>Sube/baja el item (unidades de circuito).</summary>
+    public void AdjustHeight(float delta)
     {
-        currentYPosition = targetPosition.y;
-        itemObject.transform.position = targetPosition;
-        wire1.lineRenderer.SetPosition(wire1.verticesAmount - 1, m1obj.transform.position);
-        wire2.lineRenderer.SetPosition(0, m2obj.transform.position);
-        wire1.UpdatePointsOfWire();
-        wire2.UpdatePointsOfWire();
+        SetHeight(heightAboveBoard + delta);
+    }
+
+    public void SetHeight(float height)
+    {
+        heightAboveBoard = Mathf.Clamp(height, minHeight, maxHeight);
+        UpdateItem();
+    }
+
+    public void UpdateMeshes()
+    {
+        wire1?.UpdateMeshOfWire();
+        wire2?.UpdateMeshOfWire();
     }
 }

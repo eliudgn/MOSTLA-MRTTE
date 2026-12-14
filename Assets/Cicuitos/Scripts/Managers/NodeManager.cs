@@ -72,8 +72,8 @@ public class NodeManager
         //if one of them is null, it means that the circuit is not complete
         else
         {
-            Debug.Log("CIRCUIT NOT COMPLETE");
-            UIManager.SendWarningNotification("Warning: Circuit is not complete!");
+            CircuitLog.Info("CIRCUIT NOT COMPLETE");
+            UIManager.SendWarningNotification("Circuito incompleto: conecta los dos polos de la batería.");
             return false;
         }
     }
@@ -105,8 +105,8 @@ public class NodeManager
         {
             if (double.IsNaN(resultMatrix[i][0]))
             {
-                Debug.Log("SINGULAR MATRIX: CIRCUIT CANNOT BE CALCULATED");
-                UIManager.SendWarningNotification("Warning: Circuit cannot be solved! \r\n(No Resistor?)");
+                CircuitLog.Info("SINGULAR MATRIX: CIRCUIT CANNOT BE CALCULATED");
+                UIManager.SendWarningNotification("No se puede resolver el circuito (¿falta una resistencia?).");
                 return false;
             }
             unknownNodes[i].nodeObject.GetComponent<Properties>().voltage = resultMatrix[i][0];
@@ -203,12 +203,12 @@ public class NodeManager
         //if there is too less or too much current the led doesnt glow
         if (current < minCurrent)
         {
-            Debug.Log("Too less current is flowing through an LED!");
+            CircuitLog.Info("Too less current is flowing through an LED!");
             newIntensity = 0f;
         }
         else if (current > maxCurrent)
         {
-            Debug.Log("Too much current is flowing through an LED!");
+            CircuitLog.Info("Too much current is flowing through an LED!");
             newIntensity = 0f;
         }
         else
@@ -241,17 +241,17 @@ public class NodeManager
             }
             sb.AppendLine();
         }
-        Debug.Log("\n" + title + "\n" + sb.ToString());
+        CircuitLog.Info("\n" + title + "\n" + sb.ToString());
     }
 
     public static void PrintNodes()
     {
-        Debug.Log("START");
+        CircuitLog.Info("START");
         foreach (Node node in Node._registry)
         {
-            Debug.Log(node.nodeObject.name + " " + node.nodeObject.transform.position);
+            CircuitLog.Info(node.nodeObject.name + " " + node.nodeObject.transform.position);
         }
-        Debug.Log("END");
+        CircuitLog.Info("END");
     }
 
     public static bool IsGround(Node node)

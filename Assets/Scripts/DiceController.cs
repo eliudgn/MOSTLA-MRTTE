@@ -44,11 +44,14 @@ public class DiceController : MonoBehaviour
 
     void OnReleased(SelectExitEventArgs args)
     {
+        // XRGrabInteractable restaura el isKinematic que tenía al agarrarlo; si el dado venía de
+        // ResetDice (kinematic) se quedaba congelado en el aire. Al soltarlo siempre debe caer.
+        if (rb != null)
+            rb.isKinematic = false;
+
         isThrown = true;
         hasLanded = false;
         throwTime = Time.time;
-
-        Debug.Log("Dado soltado");
     }
 
     void Update()
@@ -87,7 +90,6 @@ public class DiceController : MonoBehaviour
     {
         hasLanded = true;
         int topFace = GetTopFace();
-        Debug.Log($"Dice landed! Top face: {topFace}");
         OnDiceLanded?.Invoke(topFace);
     }
 
@@ -126,7 +128,6 @@ public class DiceController : MonoBehaviour
             transform.position = newPosition;
             transform.rotation = startRotation;
 
-            Debug.Log($"Dice repositioned in front of camera at {newPosition}");
         }
         else
         {
@@ -138,5 +139,8 @@ public class DiceController : MonoBehaviour
         rb.angularVelocity = Vector3.zero;
         isThrown = false;
         hasLanded = false;
+
+        // Antes se quedaba kinematic para siempre: no caía ni se podía lanzar después del reset.
+        rb.isKinematic = false;
     }
 }

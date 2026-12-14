@@ -25,6 +25,7 @@ public class Selection
 
         if (_wire != null)
         {
+            if (IsWireSelected(_wire)) return; // evitar doble selección (guardaría el resaltado como "original")
             SaveCurrentWireMaterials();
             SetNewWireMaterial();
             currentlySelectedWires.Add(this);
@@ -32,6 +33,7 @@ public class Selection
         }
         else if (_item != null)
         {
+            if (IsItemSelected(_item)) return;
             SaveCurrentItemMaterial();
             SetNewItemMaterial();
             currentlySelectedItems.Add(this);
@@ -47,42 +49,67 @@ public class Selection
         return false;
     }
 
+    public static bool IsItemSelected(Item item)
+    {
+        foreach (Selection current in currentlySelectedItems)
+            if (current.item == item)
+                return true;
+        return false;
+    }
+
+    /// <summary>Si el item está seleccionado, cambia el material que se restaurará al deseleccionar.</summary>
+    public static void ReplaceStoredItemMaterial(Item item, Material material)
+    {
+        foreach (Selection current in currentlySelectedItems)
+            if (current.item == item)
+                current.previousMaterial = material;
+    }
+
     public static void UnselectSelection()
     {
         if (oneWireIsSelected) UnselectAllWires();
         if (oneItemIsSelected) UnselectAllItems();
     }
 
+    /// <summary>Borra todo lo seleccionado (cables e items) limpiando TODAS las referencias.</summary>
     public static void DeleteSelection()
     {
-        if (oneWireIsSelected) DeleteSelectedWires();
-        if (oneItemIsSelected) DeleteSelectedItems();
+        CircuitActions.DeleteSelection();
     }
 
-    public static void DeleteSelectedWires()
+    /// <summary>Quita un cable de la selección (restaurando materiales si aún existen).</summary>
+    public static void Forget(Wire wire)
     {
-        foreach (Selection current in currentlySelectedWires)
+        for (int i = currentlySelectedWires.Count - 1; i >= 0; i--)
         {
-            ResetMetalsMaterial(current);
-            current.wire.startObject.transform.parent.GetComponent<Properties>().attachedWires.Remove(current.wire);
-            current.wire.endObject.transform.parent.GetComponent<Properties>().attachedWires.Remove(current.wire);
-            WireManager.connectedWires.Remove(current.wire);
-            Wire._registry.Remove(current.wire);
-            Object.Destroy(current.wire.lineObject);
+            if (currentlySelectedWires[i].wire != wire) continue;
+            ResetWireMaterial(currentlySelectedWires[i]);
+            ResetMetalsMaterial(currentlySelectedWires[i]);
+            currentlySelectedWires.RemoveAt(i);
         }
+        oneWireIsSelected = currentlySelectedWires.Count > 0;
+    }
+
+    /// <summary>Quita un item de la selección.</summary>
+    public static void Forget(Item item)
+    {
+        for (int i = currentlySelectedItems.Count - 1; i >= 0; i--)
+        {
+            if (currentlySelectedItems[i].item != item) continue;
+            ResetItemMaterial(currentlySelectedItems[i]);
+            currentlySelectedItems.RemoveAt(i);
+        }
+        oneItemIsSelected = currentlySelectedItems.Count > 0;
+    }
+
+    /// <summary>Vacía la selección sin tocar materiales (al reiniciar/limpiar el circuito).</summary>
+    public static void ClearWithoutRestoring()
+    {
         currentlySelectedWires.Clear();
-        oneWireIsSelected = false;
-    }
-
-    public static void DeleteSelectedItems()
-    {
-        foreach (Selection current in currentlySelectedItems)
-        {
-            Item._registry.Remove(current.item);
-            Object.Destroy(current.item.itemObject);
-        }
         currentlySelectedItems.Clear();
+        oneWireIsSelected = false;
         oneItemIsSelected = false;
+        multiSelectionEnabled = false;
     }
 
     private static void UnselectAllWires()
@@ -108,41 +135,65 @@ public class Selection
 
     private static void ResetItemMaterial(Selection current)
     {
-        current.item.itemObject.GetComponent<MeshRenderer>().material = current.previousMaterial;
+        if (current.item == null || current.item.itemObject == null) return;
+        var renderer = current.item.itemObject.GetComponent<MeshRenderer>();
+        if (renderer != null && current.previousMaterial != null)
+            renderer.material = current.previousMaterial;
     }
 
     private static void ResetWireMaterial(Selection current)
     {
-        current.wire.lineRenderer.material = current.previousMaterial;
+        if (current.wire == null || current.wire.lineRenderer == null) return;
+        current.wire.lineRenderer.material = current.previousMaterial != null ? current.previousMaterial : current.wire.wireColor;
     }
 
     private static void ResetMetalsMaterial(Selection current)
     {
-        current.wire.startObject.GetComponent<MeshRenderer>().material = current.previousStartMetalMaterial;
-        current.wire.endObject.GetComponent<MeshRenderer>().material = current.previousEndMetalMaterial;
+        if (current.wire == null) return;
+        SetMaterial(current.wire.startObject, current.previousStartMetalMaterial);
+        SetMaterial(current.wire.endObject, current.previousEndMetalMaterial);
+    }
+
+    private static void SetMaterial(GameObject obj, Material material)
+    {
+        if (obj == null || material == null) return;
+        var renderer = obj.GetComponent<MeshRenderer>();
+        if (renderer != null)
+            renderer.sharedMaterial = material; // sharedMaterial: no crea copias de material en cada clic
+    }
+
+    private static Material GetMaterial(GameObject obj)
+    {
+        if (obj == null) return null;
+        // Si el metal está resaltado por el hover XR, guardar el material de antes del hover.
+        if (obj.TryGetComponent(out XRMetalInteractable metal) && metal.MaterialBeforeHover != null)
+            return metal.MaterialBeforeHover;
+        var renderer = obj.GetComponent<MeshRenderer>();
+        return renderer != null ? renderer.sharedMaterial : null;
     }
 
     private void SetNewItemMaterial()
     {
-        item.itemObject.GetComponent<MeshRenderer>().material = ResourcesManager.highlightItemMaterial;
+        SetMaterial(item.itemObject, ResourcesManager.highlightItemMaterial);
     }
 
     private void SaveCurrentItemMaterial()
     {
-        previousMaterial = item.itemObject.GetComponent<MeshRenderer>().material;
+        // El material "real" del LED (no una copia resaltada), para restaurarlo bien.
+        previousMaterial = item.itemMaterial != null ? item.itemMaterial : GetMaterial(item.itemObject);
     }
 
     private void SetNewWireMaterial()
     {
         wire.lineRenderer.material = ResourcesManager.highlightWireMaterial;
-        wire.startObject.GetComponent<MeshRenderer>().material = ResourcesManager.highlightWireMaterial;
-        wire.endObject.GetComponent<MeshRenderer>().material = ResourcesManager.highlightWireMaterial;
+        SetMaterial(wire.startObject, ResourcesManager.highlightWireMaterial);
+        SetMaterial(wire.endObject, ResourcesManager.highlightWireMaterial);
     }
 
     private void SaveCurrentWireMaterials()
     {
-        previousMaterial = wire.lineRenderer.material;
-        previousStartMetalMaterial = wire.startObject.GetComponent<MeshRenderer>().material;
-        previousEndMetalMaterial = wire.endObject.GetComponent<MeshRenderer>().material;
+        previousMaterial = wire.wireColor != null ? wire.wireColor : wire.lineRenderer.material;
+        previousStartMetalMaterial = GetMaterial(wire.startObject);
+        previousEndMetalMaterial = GetMaterial(wire.endObject);
     }
 }

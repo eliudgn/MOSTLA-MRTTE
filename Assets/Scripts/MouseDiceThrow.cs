@@ -28,7 +28,11 @@ public class MouseDiceThrow : MonoBehaviour
         trajectoryLine.startWidth = 0.05f;
         trajectoryLine.endWidth = 0.05f;
         trajectoryLine.positionCount = 0;
-        trajectoryLine.material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        // Shader.Find devuelve null en el build si el shader no está incluido (quedaba rosa o con error).
+        Shader lineShader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (lineShader == null) lineShader = Shader.Find("Sprites/Default");
+        if (lineShader != null)
+            trajectoryLine.material = new Material(lineShader);
         trajectoryLine.startColor = Color.yellow;
         trajectoryLine.endColor = Color.red;
     }

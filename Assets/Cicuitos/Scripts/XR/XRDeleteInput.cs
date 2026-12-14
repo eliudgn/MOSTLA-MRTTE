@@ -51,18 +51,7 @@ public class XRDeleteInput : MonoBehaviour
         if (!pressed)
             return;
 
-        if (Item.justCreated != null)
-        {
-            XRMetalInteractable.CancelItemInCreation();
-            return;
-        }
-
-        if (Wire.justCreated != null)
-        {
-            XRMetalInteractable.CancelWireInCreation();
-            return;
-        }
-
-        Selection.DeleteSelection();
+        // Cancela lo que se está creando o borra lo seleccionado, limpiando todas las referencias.
+        CircuitActions.DeleteOrCancel();
     }
 }
