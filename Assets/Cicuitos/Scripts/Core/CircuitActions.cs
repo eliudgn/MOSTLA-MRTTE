@@ -31,7 +31,7 @@ public static class CircuitActions
     public static void NotifyStateChanged() => StateChanged?.Invoke();
 
     // Pasos para ajustar alturas (unidades de circuito)
-    public const float HeightStep = 0.15f;
+    public const float HeightStep = 0.25f;
 
     /// <summary>Limpia TODO el estado estático. Se llama al cargar el juego (también sin
     /// "Domain Reload" en el editor) y al destruir el circuito.</summary>

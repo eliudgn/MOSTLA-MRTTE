@@ -61,9 +61,9 @@ public class Item
 
         if (_type == "LED")
         {
-            heightAboveBoard = 0.7f;
-            minHeight = 0.3f;
-            maxHeight = 3f;
+            heightAboveBoard = CircuitHeights.LedDefault;
+            minHeight = CircuitHeights.LedMin;
+            maxHeight = CircuitHeights.LedMax;
             itemObject = Object.Instantiate(ResourcesManager.prefabLED, root);
             itemObject.transform.localScale = ledScale;
             wireColor = ResourcesManager.grey;
@@ -75,9 +75,9 @@ public class Item
         }
         else if (_type == "Resistor")
         {
-            heightAboveBoard = 0.45f;
-            minHeight = 0.2f;
-            maxHeight = 3f;
+            heightAboveBoard = CircuitHeights.ResistorDefault;
+            minHeight = CircuitHeights.ResistorMin;
+            maxHeight = CircuitHeights.ResistorMax;
             itemObject = Object.Instantiate(ResourcesManager.prefabResistor, root);
             itemObject.transform.localScale = resistorScale;
             wireColor = ResourcesManager.grey;

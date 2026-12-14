@@ -15,11 +15,11 @@ public class Wire
 
     /// <summary>Altura del arco sobre el extremo más alto. Negativo = automática según la longitud.</summary>
     public float middlePointHeight = -1f;
-    public static float minMiddlePointHeight = 0.15f;
-    public static float maxMiddlePointHeight = 3f;
+    public static float minMiddlePointHeight => CircuitHeights.WireArcMin;
+    public static float maxMiddlePointHeight => CircuitHeights.WireArcMax;
 
     /// <summary>Altura de un cable plano sobre el extremo más alto.</summary>
-    public static float flatHeight = 0.12f;
+    public static float flatHeight => CircuitHeights.WireFlat;
 
     /// <summary>Grosor por defecto de un cable (unidades de circuito; 0.09 = 3.6 mm con escala 0.04).</summary>
     public static float defaultWireThickness = 0.09f;
@@ -194,7 +194,8 @@ public class Wire
 
         // Automática: cables cortos casi pegados a la placa, largos con más curva.
         Vector2 flatDelta = new Vector2(localB.x - localA.x, localB.z - localA.z);
-        return Mathf.Clamp(0.25f + flatDelta.magnitude * 0.18f, 0.3f, 1.5f);
+        return Mathf.Clamp(CircuitHeights.WireArcBase + flatDelta.magnitude * CircuitHeights.WireArcPerUnit,
+            CircuitHeights.WireArcAutoMin, CircuitHeights.WireArcAutoMax);
     }
 
     /// <summary>Cambia la altura del arco (unidades de circuito) partiendo de la actual.</summary>
@@ -240,7 +241,9 @@ public class Wire
         else
         {
             middleLocal = (local1 + local2) / 2f;
-            middleLocal.y = Mathf.Max(local1.y, local2.y) + EffectiveArcHeight(local1, local2);
+            // Bézier cuadrática: el punto más alto de la curva queda a la MITAD de la altura del punto de
+            // control. Se duplica para que el arco alcance realmente la altura pedida.
+            middleLocal.y = Mathf.Max(local1.y, local2.y) + 2f * EffectiveArcHeight(local1, local2);
         }
 
         Vector3[] positions = CalculateVertices(pos1, CircuitSpace.ToWorld(middleLocal), pos2, verticesAmount);
