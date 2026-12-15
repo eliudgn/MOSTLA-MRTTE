@@ -61,6 +61,15 @@ public class MarketStock : MonoBehaviour
 
     public System.Action<StockData> OnStockPriceUpdated;
 
+    /// <summary>
+    /// Multijugador (lo asigna MarketStockNetworkSync): si devuelve false este visor NO simula precios;
+    /// los recibe del anfitrión. Así los 4 jugadores ven exactamente la misma bolsa.
+    /// </summary>
+    public System.Func<bool> SimulationGate;
+
+    /// <summary>Se invoca tras cada tick simulado localmente con los precios nuevos (en orden de <see cref="stocks"/>).</summary>
+    public System.Action<float[]> PricesTicked;
+
     private float updateTimer;
 
     void Awake()
@@ -84,6 +93,9 @@ public class MarketStock : MonoBehaviour
 
     void Update()
     {
+        if (SimulationGate != null && !SimulationGate())
+            return;
+
         updateTimer += Time.deltaTime;
 
         if (updateTimer >= updateInterval)
@@ -105,6 +117,73 @@ public class MarketStock : MonoBehaviour
             newPrice = Mathf.Max(newPrice, 10f);
 
             stock.UpdatePrice(newPrice);
+            OnStockPriceUpdated?.Invoke(stock);
+        }
+
+        if (PricesTicked != null)
+        {
+            var prices = new float[stocks.Count];
+            for (int i = 0; i < stocks.Count; i++)
+                prices[i] = stocks[i].currentPrice;
+            PricesTicked(prices);
+        }
+    }
+
+    /// <summary>Aplica un tick de precios recibido por red.</summary>
+    public void ApplyRemotePrices(float[] prices)
+    {
+        if (prices == null) return;
+        for (int i = 0; i < stocks.Count && i < prices.Length; i++)
+        {
+            stocks[i].UpdatePrice(prices[i]);
+            OnStockPriceUpdated?.Invoke(stocks[i]);
+        }
+    }
+
+    /// <summary>
+    /// Estado completo para quien entra tarde: por acción [apertura, máximo, mínimo, n, historial(n)].
+    /// </summary>
+    public float[] BuildSnapshot()
+    {
+        var data = new List<float>();
+        data.Add(stocks.Count);
+        foreach (var stock in stocks)
+        {
+            data.Add(stock.openPrice);
+            data.Add(stock.highPrice);
+            data.Add(stock.lowPrice);
+            data.Add(stock.priceHistory.Count);
+            data.AddRange(stock.priceHistory);
+        }
+        return data.ToArray();
+    }
+
+    public void ApplySnapshot(float[] data)
+    {
+        if (data == null || data.Length == 0) return;
+
+        int p = 0;
+        int count = Mathf.Min((int)data[p++], stocks.Count);
+        for (int i = 0; i < count; i++)
+        {
+            if (p + 4 > data.Length) return;
+            var stock = stocks[i];
+            stock.openPrice = data[p++];
+            stock.highPrice = data[p++];
+            stock.lowPrice = data[p++];
+            int n = (int)data[p++];
+            if (n < 0 || p + n > data.Length) return;
+
+            stock.priceHistory.Clear();
+            for (int k = 0; k < n; k++)
+                stock.priceHistory.Add(data[p++]);
+
+            if (n > 0)
+                stock.currentPrice = stock.priceHistory[n - 1];
+            stock.changePercent = stock.openPrice != 0f
+                ? ((stock.currentPrice - stock.openPrice) / stock.openPrice) * 100f
+                : 0f;
+
             OnStockPriceUpdated?.Invoke(stock);
         }
     }

@@ -11,8 +11,14 @@ public class GameModeArqui : MonoBehaviour, IGameMode
     [SerializeField] GameObject modelToView;
 
     Rigidbody[] bodies;
+    NetworkObject[] netObjects;
     Vector3[] startPos;
     Quaternion[] startRot;
+
+    // Multijugador: si el contenido tiene NetworkObjects se oculta sin desactivarlo (ver
+    // ModeContentVisibility); si no, se sigue usando SetActive como antes.
+    ModeContentVisibility m_Visibility;
+    bool m_VisibilityReady;
 
     void Awake()
     {
@@ -20,6 +26,14 @@ public class GameModeArqui : MonoBehaviour, IGameMode
         // ignora objetos inactivos: la lista quedaba vacía y el reset no hacía nada. Además
         // ShowGameMode puede llamarse (al conectarse la red) antes de Start -> NullReference.
         CachePieces();
+        EnsureVisibility();
+    }
+
+    void EnsureVisibility()
+    {
+        if (m_VisibilityReady) return;
+        m_VisibilityReady = true;
+        m_Visibility = ModeContentVisibility.Setup(modelToView);
     }
 
     private void Start()
@@ -33,12 +47,14 @@ public class GameModeArqui : MonoBehaviour, IGameMode
 
         bodies = modelToView.GetComponentsInChildren<Rigidbody>(true);
 
+        netObjects = new NetworkObject[bodies.Length];
         startPos = new Vector3[bodies.Length];
         startRot = new Quaternion[bodies.Length];
 
         // Poses LOCALES: si la mesa del MRTT se mueve, el reset sigue siendo correcto.
         for (int i = 0; i < bodies.Length; i++)
         {
+            netObjects[i] = bodies[i].GetComponent<NetworkObject>();
             startPos[i] = bodies[i].transform.localPosition;
             startRot[i] = bodies[i].transform.localRotation;
         }
@@ -46,7 +62,8 @@ public class GameModeArqui : MonoBehaviour, IGameMode
 
     public void HideGameMode()
     {
-        modelToView.SetActive(false);
+        EnsureVisibility();
+        ModeContentVisibility.Apply(modelToView, m_Visibility, false);
     }
 
     public void OnGameModeEnd()
@@ -60,8 +77,19 @@ public class GameModeArqui : MonoBehaviour, IGameMode
 
     public void ShowGameMode()
     {
-        modelToView.SetActive(true);
+        EnsureVisibility();
+        ModeContentVisibility.Apply(modelToView, m_Visibility, true);
         ResetAllPieces();
+    }
+
+    /// <summary>
+    /// En red solo el DUEÑO de cada pieza la recoloca; su NetworkTransform lo replica a los demás.
+    /// Si todos la movieran a la vez, quien no es dueño vería un salto hasta la siguiente actualización.
+    /// </summary>
+    bool CanMove(int i)
+    {
+        var no = netObjects != null ? netObjects[i] : null;
+        return no == null || !no.IsSpawned || no.IsOwner;
     }
 
     void ResetAllPieces()
@@ -72,7 +100,7 @@ public class GameModeArqui : MonoBehaviour, IGameMode
         for (int i = 0; i < bodies.Length; i++)
         {
             Rigidbody rb = bodies[i];
-            if (rb == null) continue;
+            if (rb == null || !CanMove(i)) continue;
 
             if (!rb.isKinematic)
             {
@@ -89,15 +117,15 @@ public class GameModeArqui : MonoBehaviour, IGameMode
         }
     }
 
-    // 🔥 AQUÍ VA EL UPDATE (afuera de todas las funciones)
     void Update()
     {
         // Solo checa si el modo está activo
-        if (modelToView == null || !modelToView.activeSelf || bodies == null) return;
+        if (bodies == null || !ModeContentVisibility.IsShown(modelToView, m_Visibility)) return;
 
-        foreach (var rb in bodies)
+        for (int i = 0; i < bodies.Length; i++)
         {
-            if (rb != null && rb.transform.position.y < -1f)
+            var rb = bodies[i];
+            if (rb != null && CanMove(i) && rb.transform.position.y < -1f)
             {
                 ResetAllPieces();
                 break;

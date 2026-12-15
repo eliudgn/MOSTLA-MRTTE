@@ -19,6 +19,13 @@ public class TriviaManager : MonoBehaviour
 
     public System.Action<TriviaQuestion> OnQuestionSelected;
 
+    /// <summary>
+    /// Multijugador: si está asignado (lo hace TriviaNetworkSync) la pregunta elegida se envía por red
+    /// en lugar de mostrarse solo en este visor; todos la reciben con <see cref="ShowQuestion"/>.
+    /// Debe devolver true si se encargó de la pregunta.
+    /// </summary>
+    public System.Func<int, int, bool> QuestionRouter;
+
     void Awake()
     {
         InitializeQuestions();
@@ -129,43 +136,66 @@ public class TriviaManager : MonoBehaviour
     public void OnDiceRolled(int diceValue)
     {
         Debug.Log($"TriviaManager: Dice rolled with value {diceValue}");
-        TriviaQuestion question = GetQuestionForDiceValue(diceValue);
+
+        if (!PickQuestion(diceValue, out int category, out int index))
+        {
+            Debug.LogError($"TriviaManager: No question found for dice value {diceValue}");
+            return;
+        }
+
+        if (QuestionRouter != null && QuestionRouter(category, index))
+            return;
+
+        ShowQuestion(category, index);
+    }
+
+    /// <summary>Muestra (vía OnQuestionSelected) la pregunta indicada. La usa también la red.</summary>
+    public void ShowQuestion(int category, int index)
+    {
+        TriviaQuestion question = GetQuestion(category, index);
         if (question != null)
         {
             Debug.Log($"TriviaManager: Selected question from {question.category}");
             OnQuestionSelected?.Invoke(question);
         }
-        else
-        {
-            Debug.LogError($"TriviaManager: No question found for dice value {diceValue}");
-        }
     }
 
-    TriviaQuestion GetQuestionForDiceValue(int value)
+    public TriviaQuestion GetQuestion(int category, int index)
     {
-        List<TriviaQuestion> selectedCategory;
+        List<TriviaQuestion> list = GetCategory(category);
+        if (list == null || index < 0 || index >= list.Count)
+            return null;
+        return list[index];
+    }
 
-        // Distribute dice values among categories
-        // 1-2: History, 3-4: Art, 5-6: Science
-        if (value <= 2)
-        {
-            selectedCategory = historyQuestions;
-        }
-        else if (value <= 4)
-        {
-            selectedCategory = artQuestions;
-        }
-        else
-        {
-            selectedCategory = scienceQuestions;
-        }
+    // Distribute dice values among categories
+    // 1-2: History, 3-4: Art, 5-6: Science
+    bool PickQuestion(int value, out int category, out int index)
+    {
+        category = value <= 2 ? 0 : (value <= 4 ? 1 : 2);
+        List<TriviaQuestion> selectedCategory = GetCategory(category);
 
-        if (selectedCategory.Count > 0)
+        if (selectedCategory != null && selectedCategory.Count > 0)
         {
-            int randomIndex = Random.Range(0, selectedCategory.Count);
-            return selectedCategory[randomIndex];
+            index = Random.Range(0, selectedCategory.Count);
+            return true;
         }
 
-        return null;
+        index = -1;
+        return false;
+    }
+
+    List<TriviaQuestion> GetCategory(int category)
+    {
+        if (historyQuestions == null)
+            InitializeQuestions();
+
+        switch (category)
+        {
+            case 0: return historyQuestions;
+            case 1: return artQuestions;
+            case 2: return scienceQuestions;
+            default: return null;
+        }
     }
 }

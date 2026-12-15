@@ -11,6 +11,23 @@ public class GameModeMedicina : MonoBehaviour, IGameMode
     [SerializeField] int m_GameModeID = 5;
     [SerializeField] GameObject modelToView;
 
+    // Multijugador: si el contenido tiene NetworkObjects se oculta sin desactivarlo (ver
+    // ModeContentVisibility); si no, se sigue usando SetActive como antes.
+    ModeContentVisibility m_Visibility;
+    bool m_VisibilityReady;
+
+    void Awake()
+    {
+        EnsureVisibility();
+    }
+
+    void EnsureVisibility()
+    {
+        if (m_VisibilityReady) return;
+        m_VisibilityReady = true;
+        m_Visibility = ModeContentVisibility.Setup(modelToView);
+    }
+
     private void Start()
     {
         HideGameMode();
@@ -18,7 +35,8 @@ public class GameModeMedicina : MonoBehaviour, IGameMode
 
     public void HideGameMode()
     {
-        modelToView.SetActive(false);
+        EnsureVisibility();
+        ModeContentVisibility.Apply(modelToView, m_Visibility, false);
     }
 
     public void OnGameModeEnd()
@@ -32,6 +50,7 @@ public class GameModeMedicina : MonoBehaviour, IGameMode
 
     public void ShowGameMode()
     {
-        modelToView.SetActive(true);
+        EnsureVisibility();
+        ModeContentVisibility.Apply(modelToView, m_Visibility, true);
     }
 }

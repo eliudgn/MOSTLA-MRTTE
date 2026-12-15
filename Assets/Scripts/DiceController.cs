@@ -1,3 +1,4 @@
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -26,10 +27,24 @@ public class DiceController : MonoBehaviour
 
     public System.Action<int> OnDiceLanded;
 
+    /// <summary>
+    /// Multijugador (los asigna TriviaNetworkSync): si este visor no es el dueño del dado, el
+    /// lanzamiento / reinicio se reenvía al dueño, que es quien simula la física.
+    /// Deben devolver true si se encargaron.
+    /// </summary>
+    public System.Func<Vector3, Vector3, bool> RemoteThrowHandler;
+    public System.Func<Vector3, Quaternion, bool> RemoteResetHandler;
+
+    NetworkObject netObject;
+
+    /// <summary>True si este visor simula el dado (sin red, o dueño del NetworkObject).</summary>
+    public bool HasLocalAuthority => netObject == null || !netObject.IsSpawned || netObject.IsOwner;
+
     XRGrabInteractable grab;
     void Start()
     {
         rb = GetComponent<Rigidbody>();
+        netObject = GetComponent<NetworkObject>();
         startPosition = transform.position;
         startRotation = transform.rotation;
         mainCamera = Camera.main;
@@ -56,7 +71,8 @@ public class DiceController : MonoBehaviour
 
     void Update()
     {
-        if (transform.position.y < resetHeight)
+        // Solo el dueño recoloca el dado (los demás lo reciben por red).
+        if (HasLocalAuthority && transform.position.y < resetHeight)
         {
             ResetDice();
         }
@@ -72,6 +88,9 @@ public class DiceController : MonoBehaviour
 
     public void ThrowDice(Vector3 direction, Vector3 torque)
     {
+        if (!HasLocalAuthority && RemoteThrowHandler != null && RemoteThrowHandler(direction, torque))
+            return;
+
         if (isThrown && !hasLanded) return;
 
         hasLanded = false;
@@ -113,7 +132,13 @@ public class DiceController : MonoBehaviour
 
     public void ResetDice()
     {
-        rb.isKinematic = true;
+        // La posición se calcula con la cámara de QUIEN pide el reinicio (aparece frente a él),
+        // aunque la física la aplique el dueño del dado.
+        Vector3 newPosition = startPosition;
+        Quaternion newRotation = startRotation;
+
+        if (mainCamera == null)
+            mainCamera = Camera.main;
 
         // Reposition in front of camera if enabled
         if (repositionInFrontOfCamera && mainCamera != null)
@@ -122,25 +147,33 @@ public class DiceController : MonoBehaviour
             cameraForward.y = 0; // Keep it horizontal
             cameraForward.Normalize();
 
-            Vector3 newPosition = mainCamera.transform.position + cameraForward * distanceFromCamera;
+            newPosition = mainCamera.transform.position + cameraForward * distanceFromCamera;
             newPosition.y = mainCamera.transform.position.y - heightOffset;
-
-            transform.position = newPosition;
-            transform.rotation = startRotation;
-
-        }
-        else
-        {
-            transform.position = startPosition;
-            transform.rotation = startRotation;
         }
 
-        rb.linearVelocity = Vector3.zero;
-        rb.angularVelocity = Vector3.zero;
+        if (!HasLocalAuthority && RemoteResetHandler != null && RemoteResetHandler(newPosition, newRotation))
+            return;
+
+        ResetDiceAt(newPosition, newRotation);
+    }
+
+    /// <summary>Recoloca el dado en la pose indicada (lo ejecuta el dueño).</summary>
+    public void ResetDiceAt(Vector3 position, Quaternion rotation)
+    {
+        if (rb == null)
+            rb = GetComponent<Rigidbody>();
+
+        rb.isKinematic = true;
+
+        transform.position = position;
+        transform.rotation = rotation;
+
         isThrown = false;
         hasLanded = false;
 
         // Antes se quedaba kinematic para siempre: no caía ni se podía lanzar después del reset.
         rb.isKinematic = false;
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
     }
 }

@@ -18,6 +18,13 @@ public class TriviaUI : MonoBehaviour
 
     private TriviaQuestion currentQuestion;
 
+    /// <summary>
+    /// Multijugador (los asigna TriviaNetworkSync): si devuelven true la respuesta / el cierre se
+    /// envían por red y TODOS los jugadores lo aplican con <see cref="ApplyAnswer"/> / <see cref="ApplyClose"/>.
+    /// </summary>
+    public System.Func<int, bool> AnswerRouter;
+    public System.Func<bool> CloseRouter;
+
     void Start()
     {
         // Validation
@@ -110,11 +117,25 @@ public class TriviaUI : MonoBehaviour
     {
         if (currentQuestion == null) return;
 
+        if (AnswerRouter != null && AnswerRouter(answerIndex))
+            return;
+
+        ApplyAnswer(answerIndex);
+    }
+
+    /// <summary>Muestra el resultado de la respuesta elegida (local o recibida por red).</summary>
+    public void ApplyAnswer(int answerIndex)
+    {
+        if (currentQuestion == null || answerIndex < 0 || answerIndex >= currentQuestion.answers.Length) return;
+
         // Disable all buttons
         foreach (var button in answerButtons)
         {
-            button.interactable = false;
+            if (button != null)
+                button.interactable = false;
         }
+
+        if (feedbackText == null) return;
 
         // Check answer
         if (answerIndex == currentQuestion.correctAnswerIndex)
@@ -132,7 +153,17 @@ public class TriviaUI : MonoBehaviour
 
     void ClosePanel()
     {
-        questionPanel.SetActive(false);
+        if (CloseRouter != null && CloseRouter())
+            return;
+
+        ApplyClose();
+    }
+
+    /// <summary>Cierra el panel (local o recibido por red).</summary>
+    public void ApplyClose()
+    {
+        if (questionPanel != null)
+            questionPanel.SetActive(false);
         currentQuestion = null;
     }
 }
