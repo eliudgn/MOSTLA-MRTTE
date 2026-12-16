@@ -114,6 +114,9 @@ EditorBuildSettings:
     path: "C:/Users/Mostla/MRTT REPARADO - copia de seguridad/Assets/MRTT INGENIER\xCDA
       17.unity"
     guid: 00000000000000000000000000000000
+  - enabled: 1
+    path: Assets/Escena Final.unity
+    guid: 09ecfdfb1110ad34b8bc0a991622b1d2
   m_configObjects:
     com.unity.input.settings: {fileID: 11400000, guid: 77ff4269c824a814b96f8fbc1cd0e278,
       type: 2}
