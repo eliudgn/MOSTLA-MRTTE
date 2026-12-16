@@ -54,6 +54,44 @@ namespace XRMultiplayer
         const string k_DefaultPlayerName = "Unity Creator";
 
         /// <summary>
+        /// Nombres por defecto: cada vez que se abre la aplicación se elige uno al azar en lugar de
+        /// "Unity Creator". El jugador lo puede cambiar igual que antes en "Edit Your Name".
+        /// Para agregar o quitar nombres, edita esta lista.
+        /// </summary>
+        static readonly string[] k_RandomDefaultNames =
+        {
+            "Creador",
+            "Diseñador",
+            "Desarrollador",
+            "Agente de Cambio",
+            "Transformador",
+            "Innovador",
+            "Estratega de Ideas",
+            "Visionario",
+            "Explorador",
+            "Constructor de Futuro",
+            "Arquitecto de Soluciones",
+            "Inventor",
+            "Mente Creativa",
+            "Pionero",
+        };
+
+        static string PickRandomDefaultName(string avoid = null)
+        {
+            // System.Random: UnityEngine.Random no se puede usar en inicializadores estáticos.
+            var random = new System.Random();
+            var name = k_RandomDefaultNames[random.Next(k_RandomDefaultNames.Length)];
+            if (name == avoid && k_RandomDefaultNames.Length > 1)
+                name = k_RandomDefaultNames[(System.Array.IndexOf(k_RandomDefaultNames, name) + 1 + random.Next(k_RandomDefaultNames.Length - 1)) % k_RandomDefaultNames.Length];
+            return name;
+        }
+
+        static bool IsDefaultName(string name)
+        {
+            return name == k_DefaultPlayerName || System.Array.IndexOf(k_RandomDefaultNames, name) >= 0;
+        }
+
+        /// <summary>
         /// Singleton Reference for access to this manager.
         /// </summary>
         public static XRINetworkGameManager Instance => s_Instance;
@@ -87,7 +125,7 @@ namespace XRMultiplayer
         /// <summary>
         /// Bindable Variable that gets updated when the local player changes name.
         /// </summary>
-        public static BindableVariable<string> LocalPlayerName = new(k_DefaultPlayerName);
+        public static BindableVariable<string> LocalPlayerName = new(PickRandomDefaultName());
 
         /// <summary>
         /// Bindable Variable that gets updated when the local player changes color.
@@ -191,6 +229,11 @@ namespace XRMultiplayer
             // Update default name if changed.
             if (!m_DefaultPlayerName.Equals(k_DefaultPlayerName))
                 LocalPlayerName.Value = m_DefaultPlayerName;
+            else if (IsDefaultName(LocalPlayerName.Value))
+                // Nuevo nombre al azar en cada inicio (también en el Editor con "Enter Play Mode
+                // Options", donde las variables estáticas no se reinician). Si el jugador ya puso
+                // su propio nombre, no se toca.
+                LocalPlayerName.Value = PickRandomDefaultName(LocalPlayerName.Value);
 
             // Check for Lobby Manager, if none exist, early out.
             if (TryGetComponent(out m_LobbyManager) && TryGetComponent(out m_AuthenticationManager))
