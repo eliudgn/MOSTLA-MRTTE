@@ -75,7 +75,7 @@ public static class LobbyFloatingModelSetup
 
         Undo.CollapseUndoOperations(group);
         EditorSceneManager.MarkSceneDirty(holder.scene);
-        Selection.activeGameObject = holder;
+        UnityEditor.Selection.activeGameObject = holder;
 
         EditorUtility.DisplayDialog("RAM flotante",
             $"Listo: '{k_HolderName}' está dentro de '{table.name}'.\n" +
